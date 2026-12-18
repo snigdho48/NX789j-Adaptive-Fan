@@ -5,6 +5,7 @@ export PATH
 umask 077
 D=$(/system/bin/dirname "$0")
 . "$D/fan-policy.sh" || exit 1
+BB=/data/adb/ksu/bin/busybox
 . "$D/prefs.sh" && prefs_open || { printf '%s\n' 'Could not open Control Deck preferences.'; exit 1; }
 AUTO="$PREFS_DIR/.fan-autostart"
 . "$D/game-policy.sh" || exit 1
@@ -25,7 +26,6 @@ launch_watch() {
 }
 F=/sys/kernel/fan
 SLIDER=/sys/devices/platform/soc/soc:gpio_keys_nubia/GamekeyStatus
-BB=/data/adb/ksu/bin/busybox
 awk() { "$BB" awk "$@"; }
 NATIVE_APK=/system_ext/app/NubiaParts/NubiaParts.apk
 PREF=/data/user/0/org.lineageos.nubia.parts/shared_prefs/org.lineageos.nubia.parts_preferences.xml

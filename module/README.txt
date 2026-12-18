@@ -1,4 +1,4 @@
-REDMAGIC 10 Pro Control Deck 0.5.4
+REDMAGIC 10 Pro Control Deck 0.5.5
 Community module. Not affiliated with REDMAGIC, Nubia, Evolution X or KernelSU.
 Not an all-device release. This build requires a supervised on-device test.
 

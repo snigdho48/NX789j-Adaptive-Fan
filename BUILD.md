@@ -13,7 +13,7 @@ $zip = Join-Path (Get-Location) 'REDMAGIC-Control-Deck-local.zip'
 Get-FileHash -Algorithm SHA256 $zip
 ```
 
-The checked-in `module/game-catalog.jar` preserves the exact DEX included in v0.5.4. When packaging, do not add runtime files copied off a phone.
+The checked-in `module/game-catalog.jar` preserves the exact DEX included in v0.5.5. When packaging, do not add runtime files copied off a phone.
 
 ## Rebuild only the game helper
 

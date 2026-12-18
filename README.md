@@ -2,19 +2,19 @@
 
 **Control Deck** is a KernelSU module for the REDMAGIC 10 Pro series (NX789J). It adds temperature-based cooling, live fan readings, and per-game cooling controls. It uses stock fan levels 0–5 and does not change Android's thermal protections, CPU/GPU clocks, or display refresh rate.
 
-[**Download v0.5.4 Release**](https://github.com/snigdho48/NX789j-Adaptive-Fan/releases/tag/v0.5.4) · Install the named **Release.zip**, not GitHub's auto-generated source archive.
+[**Download v0.5.5 Release**](https://github.com/snigdho48/NX789j-Adaptive-Fan/releases/tag/v0.5.5) · Install the named **Release.zip**, not GitHub's auto-generated source archive.
 
 ## Which phones, ROMs, and Android versions work?
 
-| Setup | Status for v0.5.4 |
+| Setup | Status for v0.5.5 |
 | --- | --- |
 | **NX789J · Evolution X 17 · Android 17 (SDK 37)** | Tested development setup, build `EvolutionX-17.0-20261215-nx789j-12.5-Unofficial`. The cooling controller, battery readings, Android battery history, and installed app icons were checked on this setup. |
-| **NX789J · Android 16 / Evolution X 16** | Earlier Control Deck builds were used on this setup. v0.5.4 itself is not validated here. |
+| **NX789J · Android 16 / Evolution X 16** | Earlier Control Deck builds were used on this setup. v0.5.5 itself is not validated here. |
 | **NX789J · Android 15, other Android builds, or other custom ROMs** | Unverified. Matching the Android version alone does not establish compatibility. |
 | **NX789J · stock REDMAGIC OS** | Not supported by this release unless it exposes the specific system NubiaParts interface listed below. Use the stock fan controls. |
 | **Any other device ID** | Unsupported. Do not flash on the basis of a similar retail name. |
 
-v0.5.4 does not whitelist Android SDK versions or ROM fingerprints. It checks hardware identity and the cooling interfaces on the running ROM. The Release label is not a claim of compatibility with all NX789J variants or ROMs.
+v0.5.5 does not whitelist Android SDK versions or ROM fingerprints. It checks hardware identity and the cooling interfaces on the running ROM. The Release label is not a claim of compatibility with all NX789J variants or ROMs.
 
 ## Requirements
 
@@ -48,7 +48,7 @@ RPM and fan level update about once a second and temperatures about every three 
 
 ## Source and build
 
-- `module/`: files packaged into the v0.5.4 release.
+- `module/`: files packaged into the v0.5.5 release.
 - `module/webroot/`: offline WebUI.
 - `source/GameCatalog.java`: source for the game catalog and installed-app icon helper. See [BUILD.md](BUILD.md) for packaging and helper build steps.
 
