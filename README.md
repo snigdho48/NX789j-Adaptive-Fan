@@ -1,45 +1,50 @@
-# NX789J Adaptive Fan / Control Deck
+# Control Deck for REDMAGIC NX789J
 
-A KernelSU module for the REDMAGIC 10 Pro series (NX789J), with adaptive fan control, live temperatures and RPM, per-game fan boost, and battery telemetry. It uses stock fan levels 0–5 and does not change the ROM, clocks, performance profile, or thermal limits.
+Control Deck is a KernelSU module for the REDMAGIC 10 Pro series (NX789J). Use it to monitor temperatures, fan RPM and battery power, or let it run an adaptive fan curve when your ROM allows it.
 
-[**Download v0.5.6 Combined**](https://github.com/snigdho48/NX789j-Adaptive-Fan/releases/tag/v0.5.6) · One KernelSU ZIP. Download **REDMAGIC-Control-Deck-v0.5.6-Combined.zip**, not GitHub’s automatic source ZIP.
+[**Download v0.5.6 Combined**](https://github.com/snigdho48/NX789j-Adaptive-Fan/releases/tag/v0.5.6)
+
+Download **REDMAGIC-Control-Deck-v0.5.6-Combined.zip**. It is the only KernelSU ZIP you need. Do not use GitHub’s automatic “Source code” ZIP.
+
+## What it does
+
+- **Overview:** CPU, GPU, and battery temperatures; fan level and measured RPM; charging and discharge power. Battery history shows Android’s per-app estimates, including system apps. Charger limits are labeled separately from measured battery power.
+- **Cooling:** Start or stop adaptive cooling, enable Auto-start, or adjust the CPU temperature thresholds. It uses stock fan levels 0–5. It does not overclock the fan or change your performance profile, clocks, or thermal limits.
+- **Games:** Find and select games, auto-add detected games, or request stock full-speed cooling for selected games.
+- **Logs:** Check what the module last requested and why it is waiting. Logs stay on the phone.
 
 ## Compatibility
 
-| Setup | What to expect |
+| Setup | Status |
 | --- | --- |
-| **NX789J · Evolution X 17 · Android 17 (SDK 37)** | Tested on `EvolutionX-17.0-20261215-nx789j-12.5-Unofficial`. v0.5.6 and saved settings were verified after reboot. This unpatched ROM uses guarded fan control; it does not provide the bridge. |
-| **NX789J · Evolution X 16 / Android 16** | Earlier Control Deck builds ran on Android 16. v0.5.6 is unverified on it. |
-| **NX789J · Android 15, other Android versions or custom ROMs** | Unverified. A matching Android version is not enough; the ROM’s fan interface and ownership checks must pass. |
-| **Stock REDMAGIC OS** | Not validated; use the stock fan controls. The current guarded backend expects the system NubiaParts interface used by the tested Evolution X build. |
-| **Any device ID other than NX789J** | Unsupported. Do not install based on a similar model name. |
+| **NX789J, Evolution X 17, Android 17 (SDK 37)** | v0.5.6 installed and settings verified after reboot on build `EvolutionX-17.0-20261215-nx789j-12.5-Unofficial`. This build uses guarded fan control. |
+| **NX789J, Evolution X 16 / Android 16** | Earlier releases ran on this setup. v0.5.6 has not been verified on it. |
+| **NX789J, Android 15, stock REDMAGIC OS, or other ROMs** | Not verified for v0.5.6. Use native cooling unless your setup passes readiness checks. |
+| **Other device IDs** | Not supported. |
 
-**Requirements:** NX789J reported as both Android device and vendor device, KernelSU or KernelSU Next Manager with a working root WebUI and its BusyBox, and the unlocked owner profile (user 0). The guarded backend needs the built-in system NubiaParts app, its readable preferences, access to the fan control nodes, and current Android thermal data. KernelSU Next is the tested setup. Do not sideload a substitute app, change SELinux, or flash this ZIP in recovery.
+You need **KernelSU or KernelSU Next Manager** with root, BusyBox, and WebUI support, plus the unlocked Android owner profile. Fan control also needs compatible fan readings and an ownership check. Android version alone does not determine compatibility.
 
 ## Install or update
 
-1. On a cool phone, stop any active Control Deck fan session before updating. Use **KernelSU Manager → Modules** to install the Combined ZIP.
-2. Reboot and unlock the owner profile. Open Control Deck from the module list.
-3. Go to **Cooling → Fan ownership & diagnostics → Run check**. Check which mode applies below before relying on adaptive cooling.
+1. On a cool phone, stop any running Control Deck session before updating.
+2. Open **KernelSU Manager → Modules**, install the Combined ZIP, reboot, then unlock the phone. Do not flash it in recovery.
+3. Open the module’s WebUI. Go to **Cooling → Fan ownership & diagnostics → Run check**.
 
-Fresh installs turn on **Auto-start**, **Full-speed fan in games**, and **Auto-add games**. Updates keep your choices, including anything you turned off. Auto-start does not force ownership. **Stop** ends a session when safe and pauses automatic starts for that boot; turning Auto-start off alone does not end an active session.
+On fresh installs, Auto-start, game full speed, and Auto-add are on. Updates keep your saved choices. Turning **Auto-start** off prevents future automatic starts but does not stop a running session; use **Stop** for that.
 
-## Fan modes and REDMAGIC Tools settings
+## Who controls the fan?
 
-| Mode | What to leave on or off |
+| You want | What to do |
 | --- | --- |
-| **Guarded control on an unpatched ROM** | Keep the built-in REDMAGIC Tools / NubiaParts app installed. To let Control Deck take over safely, turn off its **Manual fan**, **Fan in games**, **Fan while charging**, and **temperature fan** toggle if present. If separately installed **REDMAGIC Tools add-on** `com.evolution.redmagictools` is enabled, disable that add-on only. Leave the stock fan policy in charge if ownership cannot be confirmed. |
-| **ROM bridge** *(experimental; requires a compatible patched ROM)* | The same module ZIP can detect and use a verified NubiaParts bridge. Keep native protections on. Control Deck requests a minimum; NubiaParts applies the higher of its own and Control Deck’s requests. Performance and Extreme aren’t changed. This ZIP **does not install** a bridge into your ROM, and the patched path has been simulated but not verified on a phone. See [the maintainer guide](docs/FAN-BRIDGE.md). |
-| **Native cooling / monitoring only** | Stop Control Deck cooling, turn off its Auto-start if you don’t want retries, and turn native **Fan in games** and **Fan while charging** back on. Temperature, RPM, and battery views remain available. |
+| **REDMAGIC Tools controls the fan** | Stop Control Deck’s cooling and turn off its Auto-start. Leave native **Fan in games** and **Fan while charging** enabled as you prefer. Control Deck’s dashboard still works. |
+| **Control Deck controls the fan on an unpatched ROM** | Keep the **built-in** REDMAGIC Tools app. On a cool phone, turn off its **Manual fan**, **Fan in games**, **Fan while charging**, and **Temperature fan** if present. If you installed the separate REDMAGIC Tools add-on, disable the add-on only. Run the readiness check again. |
+| **Control Deck requests cooling while keeping Performance or Extreme** | This requires a compatible ROM with the optional **NubiaParts bridge**. The same ZIP detects it; the ZIP does not add it to your ROM. NubiaParts keeps the final say and can request a higher speed. This path is experimental and only tested in simulation so far. |
 
-On an unpatched ROM, **Standby** or **Waiting** means Control Deck has not taken over. If a Fan/Performance slider is active, a raised native profile may own cooling. After a reboot the ROM may also leave the live profile blank while a saved raised profile is still selected. Don't force a takeover. Use native cooling, or select **Balanced** and check again if you want to test guarded adaptive control. Restore native cooling if ownership checks fail, or when stopping or removing the module.
+**Active + 0 RPM** can be normal when the phone is cool. **Standby** means Control Deck has not taken over. For example, after reboot the ROM may leave its live profile blank while Performance is saved. You can keep Performance and use native cooling, or select Balanced to try guarded control. If the readiness check fails, restore native cooling rather than forcing a takeover.
 
-## Dashboard and diagnostics
+## Source and build
 
-- **Overview:** RPM and fan level update about once a second; temperatures and battery telemetry about every three seconds while visible. Live battery volts, amps and watts are measured at the battery, not at the USB port. Limits reported for the charger are labeled separately.
-- **Battery use by app:** Android’s estimated drain in mAh, including system apps. Shared user IDs are grouped. Installed icons are shown where available; nothing is uploaded.
-- **Cooling:** Start/Stop, Auto-start, an editable CPU curve, and owner/readiness details. A game exit keeps a five-second hold. After fast charging ends or a thermal warning clears, the fan can follow the next fresh CPU reading. Active thermal warnings still take priority.
-- **Games:** Search for installed apps, auto-add detected games, and optionally request stock full speed for selected foreground games.
-- **Logs:** Local events, including the current fan request and why a session is waiting. The KernelSU **Action** button prints a read-only snapshot. Share only relevant lines when reporting bugs; review logs for private data first.
+- [Build instructions](BUILD.md)
+- [NubiaParts bridge prototype for ROM maintainers](docs/FAN-BRIDGE.md)
 
-See [BUILD.md](BUILD.md) for packaging and the local app-icon helper. This community project is not affiliated with REDMAGIC, Nubia, Evolution X, or KernelSU.
+This community project is not affiliated with REDMAGIC, Nubia, Evolution X, or KernelSU.
