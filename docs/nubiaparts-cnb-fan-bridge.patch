@@ -1,0 +1,142 @@
+diff --git a/NubiaParts/AndroidManifest.xml b/NubiaParts/AndroidManifest.xml
+index e44463e..137c9e3 100644
+--- a/NubiaParts/AndroidManifest.xml
++++ b/NubiaParts/AndroidManifest.xml
+@@ -39,5 +39,13 @@
+             </intent-filter>
+         </activity>
+ 
++        <!-- Binder UID is checked for every call; this exposes no content or file methods. -->
++        <provider
++            android:name=".DeckFanProvider"
++            android:authorities="org.lineageos.nubia.parts.deckfan"
++            android:directBootAware="false"
++            android:exported="true"
++            android:grantUriPermissions="false" />
++
+     </application>
+ </manifest>
+diff --git a/NubiaParts/src/org/lineageos/nubia/parts/DeckFanLease.java b/NubiaParts/src/org/lineageos/nubia/parts/DeckFanLease.java
+new file mode 100644
+index 0000000..6446087
+--- /dev/null
++++ b/NubiaParts/src/org/lineageos/nubia/parts/DeckFanLease.java
+@@ -0,0 +1,28 @@
++package org.lineageos.nubia.parts;
++
++/** Fan-only minimum, confined to the controller's existing serialized handler. */
++final class DeckFanLease {
++    static final long TTL_MS = 18_000L;
++    private int floor;
++    private long expiresAt;
++
++    boolean renew(int requestedLevel, long sentAt, long now) {
++        if (requestedLevel < 0 || requestedLevel > 5 || sentAt < 0
++                || sentAt > now || now - sentAt >= TTL_MS) return false;
++        floor = requestedLevel;
++        expiresAt = requestedLevel == 0 ? 0L : sentAt + TTL_MS;
++        return true;
++    }
++
++    int effective(int nativeLevel, long now) {
++        if (expiresAt != 0 && now >= expiresAt) {
++            floor = 0;
++            expiresAt = 0L;
++        }
++        return Math.max(nativeLevel, floor);
++    }
++
++    long remaining(long now) {
++        return Math.max(0L, expiresAt - now);
++    }
++}
+diff --git a/NubiaParts/src/org/lineageos/nubia/parts/DeckFanProvider.java b/NubiaParts/src/org/lineageos/nubia/parts/DeckFanProvider.java
+new file mode 100644
+index 0000000..a4f9d71
+--- /dev/null
++++ b/NubiaParts/src/org/lineageos/nubia/parts/DeckFanProvider.java
+@@ -0,0 +1,51 @@
++package org.lineageos.nubia.parts;
++
++import android.content.ContentProvider;
++import android.content.ContentValues;
++import android.content.Context;
++import android.database.Cursor;
++import android.net.Uri;
++import android.os.Binder;
++import android.os.Bundle;
++import android.os.SystemClock;
++import android.os.UserManager;
++
++/** Prototype IPC boundary. No filesystem, profile, thermal, or arbitrary command API. */
++public final class DeckFanProvider extends ContentProvider {
++    @Override public boolean onCreate() { return true; }
++
++    @Override public Bundle call(String method, String arg, Bundle extras) {
++        if (Binder.getCallingUid() != 0) throw new SecurityException("Root only");
++        Context ctx = getContext();
++        UserManager users = ctx == null ? null : ctx.getSystemService(UserManager.class);
++        if (users == null || !users.isSystemUser() || !users.isUserUnlocked())
++            throw new IllegalStateException("Only the unlocked owner is supported");
++        Bundle answer = new Bundle();
++        if ("ping".equals(method)) {
++            answer.putInt("interfaceVersion", 1);
++            return answer;
++        }
++        if (!"minimum".equals(method) || arg == null || !arg.matches("[0-5]"))
++            throw new IllegalArgumentException("Expected a stock fan level 0–5");
++        int minimum = arg.charAt(0) - '0';
++        long sentAt = SystemClock.elapsedRealtime();
++        long token = Binder.clearCallingIdentity();
++        try {
++            PartsController.get(ctx).queueDeckFanMinimum(minimum, sentAt);
++        } finally {
++            Binder.restoreCallingIdentity(token);
++        }
++        answer.putBoolean("queued", true);
++        return answer;
++    }
++
++    @Override public Cursor query(Uri u, String[] p, String s, String[] a, String o) {
++        throw new UnsupportedOperationException();
++    }
++    @Override public String getType(Uri u) { throw new UnsupportedOperationException(); }
++    @Override public Uri insert(Uri u, ContentValues v) { throw new UnsupportedOperationException(); }
++    @Override public int delete(Uri u, String s, String[] a) { throw new UnsupportedOperationException(); }
++    @Override public int update(Uri u, ContentValues v, String s, String[] a) {
++        throw new UnsupportedOperationException();
++    }
++}
+diff --git a/NubiaParts/src/org/lineageos/nubia/parts/PartsController.java b/NubiaParts/src/org/lineageos/nubia/parts/PartsController.java
+index 8a6a3d9..30896c0 100644
+--- a/NubiaParts/src/org/lineageos/nubia/parts/PartsController.java
++++ b/NubiaParts/src/org/lineageos/nubia/parts/PartsController.java
+@@ -546,6 +546,20 @@ public class PartsController {
+         return profile;
+     }
+ 
++    private final DeckFanLease mDeckFanLease = new DeckFanLease();
++    private final Runnable mExpireDeckFanLease = () -> applyFan(mProfile);
++
++    void queueDeckFanMinimum(int level, long sentAt) {
++        mHandler.post(() -> {
++            final long now = SystemClock.elapsedRealtime();
++            if (!mDeckFanLease.renew(level, sentAt, now)) return;
++            mHandler.removeCallbacks(mExpireDeckFanLease);
++            final long remaining = mDeckFanLease.remaining(now);
++            if (remaining > 0) mHandler.postDelayed(mExpireDeckFanLease, remaining);
++            applyFan(mProfile);
++        });
++    }
++
+     private void applyFan(String profile) {
+         boolean raised = !PERF_BALANCED.equals(profile);
+         boolean want = mPrefs.getBoolean(KEY_FAN_MANUAL, false)
+@@ -561,6 +575,7 @@ public class PartsController {
+         if (level > 0 && (PERF_EXTREME.equals(profile) || PERF_ULTRA.equals(profile))) {
+             level = 5;
+         }
++        level = mDeckFanLease.effective(level, SystemClock.elapsedRealtime());
+         if (level == mFanLevel) {
+             return;
+         }

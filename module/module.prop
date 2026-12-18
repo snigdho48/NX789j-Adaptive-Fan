@@ -1,6 +1,6 @@
 id=nx789j_control_panel
 name=REDMAGIC 10 Pro Control Deck
-version=0.5.5
-versionCode=21
+version=0.5.6
+versionCode=22
 author=Snigdho
 description=REDMAGIC NX789J telemetry, adaptive cooling with custom CPU thresholds, automatic retry and game boost and local diagnostics. See README for compatibility and hardware safety checks.

@@ -1,4 +1,4 @@
-REDMAGIC 10 Pro Control Deck 0.5.5
+REDMAGIC 10 Pro Control Deck 0.5.6
 Community module. Not affiliated with REDMAGIC, Nubia, Evolution X or KernelSU.
 Not an all-device release. This build requires a supervised on-device test.
 
@@ -100,3 +100,6 @@ still need user-supervised verification before broad distribution.
 
 
 Charging values distinguish measured battery-pack power from the reported Android charger limit. Missing values are not estimated.
+
+
+Optional ROM fan bridge: one ZIP includes both fan backends. If the built-in ROM exposes the authenticated bridge, Control Deck requests cooling through NubiaParts without changing profiles. Unpatched ROMs use the original guarded backend. A known bridge that stops responding never triggers direct takeover. No ROM or APK is replaced by this ZIP; Performance/Extreme integration requires the ROM-side bridge.

@@ -13,7 +13,7 @@ $zip = Join-Path (Get-Location) 'REDMAGIC-Control-Deck-local.zip'
 Get-FileHash -Algorithm SHA256 $zip
 ```
 
-The checked-in `module/game-catalog.jar` preserves the exact DEX included in v0.5.5. When packaging, do not add runtime files copied off a phone.
+The checked-in `module/game-catalog.jar` preserves the exact DEX included in v0.5.6. When packaging, do not add runtime files copied off a phone.
 
 ## Rebuild only the game helper
 
@@ -28,3 +28,5 @@ javac --release 8 -d ./out ./source/GameCatalog.java
 ```
 
 The result in `out/` is separate from the tested release. Test Android label lookup and the package-ID fallback on your ROM before substituting the JAR. Shell scripts should keep LF line endings.
+
+For the optional ROM side, see [FAN-BRIDGE.md](docs/FAN-BRIDGE.md). The KernelSU module ZIP does not install a patched ROM or signed system app.

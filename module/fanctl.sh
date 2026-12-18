@@ -361,6 +361,19 @@ curve_access() {
        [ ! -e "$D/disable" ] && [ ! -e "$D/remove" ] ||
        { say 'Curve editing requires an unlocked owner profile on NX789J.'; return 1; }
 }
+run_bridge_probe() { /system/bin/sh "$D/fan-bridge.sh" probe; }
+case "$1" in
+ check|report|start)
+    . "$D/fan-route.sh" || exit 1
+    route=$(fan_route "$1" 2>&1) || { say "$route"; exit 1; }
+    case "$route" in
+        bridge) exec /system/bin/sh "$D/fanctl-bridge.sh" "$@" ;;
+        legacy) ;;
+        *) say 'Unknown fan backend. No fan writes allowed.'; exit 1 ;;
+    esac
+    ;;
+esac
+
 case "$1" in
  curve_get) curve_access && curve_get ;;
  curve_set)
