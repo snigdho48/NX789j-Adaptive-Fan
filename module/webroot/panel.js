@@ -52,7 +52,7 @@ function number(v) {
 function parseSample(raw) {
   const data=Object.create(null);
   for (const line of raw.split(/\r?\n/)) {
-    const m=/^(battery|thermal|level|rpm|enabled|level_access|rpm_access|triggers|min|peak|cpu|gpu|skin|ram_used|ram_total|cpu_load|charge_status|charge_pct|charge_source|battery_v|battery_a|battery_w|limit_v|limit_a|limit_w)=(.*)$/.exec(line.trim());
+    const m=/^(battery|thermal|level|rpm|enabled|level_access|rpm_access|triggers|min|peak|cpu|gpu|skin|ram_used|ram_total|cpu_load|charge_status|charge_pct|charge_source|battery_v|battery_a|battery_w|limit_v|limit_a|limit_w|fan_policy)=(.*)$/.exec(line.trim());
     if(m) data[m[1]]=m[2];
   }
   return data;
@@ -70,9 +70,55 @@ function chargingMetrics(data) {
   show('chargeBattery',data.charge_status==='2'||discharging?(pack?(discharging?'Battery output: ':'Battery input: ')+pack:'Battery measurements unavailable'):'');
   show('chargeInput',data.charge_status==='2'&&limit?'Charger limit: '+limit:'');
 }
+
+function explainFan(raw, hardwareLevel) {
+  const status=String(raw||'').trim();
+  const lower=status.toLowerCase();
+  if(!status||lower.startsWith('unverified'))return 'Fan control status unavailable.';
+  if(/^waiting for auto-start|^standby|^session starting/.test(lower)){
+    if(/profile|performance|balanced/.test(lower))return 'Standby · ROM cooling profile not confirmed.';
+    if(/bridge/.test(lower))return 'Standby · ROM fan bridge unavailable.';
+    if(/slider|another controller|rom owns|rom to release|ownership/.test(lower))return 'Standby · waiting for the ROM to release the fan.';
+    return 'Standby · see Cooling for the readiness check.';
+  }
+  if(/^stop pending/.test(lower))return 'Stop requested · keeping the fan on while the phone cools.';
+  if(!/^active\b/.test(lower))return 'Control Deck is not setting fan speed.';
+  const read=(pattern)=>{const match=pattern.exec(lower);return match?Number(match[1]):NaN;};
+  const requested=read(/\brequested ([0-5])\b/);
+  const controlled=Number.isFinite(requested)?requested:read(/\bfan level ([0-5])\b/);
+  if(!Number.isFinite(controlled))return 'Adaptive cooling · checking fan speed.';
+  if(Number.isFinite(requested)&&Number.isFinite(hardwareLevel)&&hardwareLevel>requested)
+    return 'ROM requests more cooling · Control Deck requests Level '+requested+'.';
+  if(!Number.isFinite(requested)&&Number.isFinite(hardwareLevel)&&hardwareLevel!==controlled)
+    return 'Fan level changed since the last control sample.';
+  const cooldown=read(/\bcooldown to level ([0-5])\b/);
+  if(Number.isFinite(cooldown))return 'Cooling down · will return to '+(cooldown===0?'fan off':'Level '+cooldown)+'.';
+  if(/live cpu unavailable|waiting for a fresh cpu reading/.test(lower))
+    return 'CPU reading unavailable · not lowering the fan.';
+  if(/rechecking cpu level/.test(lower))return 'CPU temperature spike · checking the next sample.';
+  const sev=read(/\bthermal status ([0-6])\b/), game=read(/\bgame ([01])\b/);
+  const boost=read(/\bgame boost ([01])\b/), charge=read(/\bfast charge ([01])\b/);
+  const cpu=read(/\bcpu minimum level ([0-5])\b/);
+  if(controlled===0)return 'Below the cooling threshold · fan off.';
+  if(boost===1&&controlled===5&&sev<3)return 'Game boost · stock maximum.';
+  const activity=game===1||charge===1;
+  const thermal=sev>=3?5:sev===2?(activity?4:3):sev===1?(activity?3:2):0;
+  if(thermal>0&&thermal===controlled)return 'Android thermal warning · Level '+controlled+' cooling.';
+  if(charge===1&&controlled===3&&cpu<3)return 'Fast charging · Level 3 minimum.';
+  if(game===1&&controlled===2&&cpu<2)return 'Game running · Level 2 minimum.';
+  if(cpu===controlled){
+    const measured=read(/\bsampled (\d+(?:\.\d+)?) ?°c\b/);
+    return Number.isFinite(measured)?'CPU temperature curve · '+measured+' °C.':'CPU temperature curve · Level '+cpu+'.';
+  }
+  if(charge===1&&controlled>=3)return 'Fast charging · additional cooling.';
+  if(game===1)return 'Game running · additional cooling.';
+  return 'Adaptive cooling · holding Level '+controlled+'.';
+}
+
 function fanMetrics(data) {
   const lab = v => v==='blocked'?'Access denied':v==='missing'?'Sensor not found':'Unavailable';
   const rpm=number(data.rpm), level=number(data.level);
+  show('fanReason',explainFan(data.fan_policy,level));
   show('fanRpm',Number.isFinite(rpm)?rpm.toLocaleString('en-US')+' RPM':'—');
   show('fanLevel',data.enabled==='0'?'Fan off':Number.isFinite(level)?'Level '+level:lab(data.level_access));
   return [rpm,level,number(data.enabled)].some(v=>Number.isFinite(v));
@@ -169,6 +215,7 @@ async function refreshView() {
   }catch(e) {
     if(!current())return;
     if(view==='overview'){
+      show('fanReason','Fan control status unavailable.');
       if(full){pill('monitorLive','Stale','standby');show('status',e.message);}
       else if(el('monitorLive').textContent!=='Stale')pill('monitorLive','Fan stale','standby');
     }

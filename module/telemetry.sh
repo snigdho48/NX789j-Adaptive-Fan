@@ -2,6 +2,7 @@
 PATH=/system/bin:/system/xbin
 export PATH
 B=/data/adb/ksu/bin/busybox
+D=$(/system/bin/dirname "$0")
 awk() { if [ -x "$B" ]; then "$B" awk "$@"; else /system/bin/awk "$@"; fi; }
 kv() { printf '%s=%s\n' "$1" "$2"; }
 fanfile() {
@@ -66,10 +67,34 @@ charge_snapshot() {
       }'
 }
 
+
+fan_policy_snapshot() {
+    state=$(head -n 1 "$D/.fan-status" 2>/dev/null)
+    case "$state" in
+      Active*)
+        lock="$D/.fan-run.lock"
+        if [ ! -x "$B" ] || [ ! -r "$lock" ] || [ -L "$lock" ]; then
+            state='Unverified: session status is unavailable.'
+        else
+            # A free lock is proof the old Active status is stale. Open read-only.
+            probe=0
+            ( "$B" flock -s -n 7 7<&7 ) 7<"$lock" >/dev/null 2>&1 || probe=$?
+            case "$probe" in
+              0) state='Stopped: the earlier session is no longer running.' ;;
+              1) ;; # BusyBox uses 1 for lock contention. No data is changed.
+              *) state='Unverified: session status is unavailable.' ;;
+            esac
+        fi ;;
+      '') state='Stopped: no fan session has started.' ;;
+    esac
+    kv fan_policy "$state"
+}
+
 fan_snapshot() {
 kv level "$(fanfile /sys/kernel/fan/fan_speed_level)"
 kv rpm "$(fanfile /sys/kernel/fan/fan_speed_count /sys/kernel/fan/fan_speed_rpm /sys/kernel/fan/fan_rpm)"
 kv enabled "$(fanfile /sys/kernel/fan/fan_enable)"
+    fan_policy_snapshot
 for name in fan_speed_level fan_speed_count; do
     path=/sys/kernel/fan/$name
     if [ ! -e "$path" ]; then value=missing
