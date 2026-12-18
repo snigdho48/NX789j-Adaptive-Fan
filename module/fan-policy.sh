@@ -58,8 +58,9 @@ curve_valid() {
     [ "$3" -lt "$4" ] && [ "$4" -lt "$5" ]
 }
 curve_get() {
-    if [ -n "$D" ] && [ -f "$D/.fan-curve" ] && [ ! -L "$D/.fan-curve" ] &&
-       IFS=' ' read -r c1 c2 c3 c4 c5 rest < "$D/.fan-curve" &&
+    curve_dir=${PREFS_DIR:-$D}
+    if [ -n "$curve_dir" ] && [ -f "$curve_dir/.fan-curve" ] && [ ! -L "$curve_dir/.fan-curve" ] &&
+       IFS=' ' read -r c1 c2 c3 c4 c5 rest < "$curve_dir/.fan-curve" &&
        [ -z "$rest" ] && curve_valid "$c1" "$c2" "$c3" "$c4" "$c5"; then
         printf '%s %s %s %s %s\n' "$c1" "$c2" "$c3" "$c4" "$c5"
     else
@@ -106,6 +107,28 @@ confirm_cpu_floor() {
     case "$7" in 9[0-9]|9[0-9].*|1[01][0-9]|1[01][0-9].*|12[0-5]|12[0-5].*) echo 4;; *) echo 3;; esac
 }
 
-cooldown_seconds() {
-    if [ "$1" -gt 0 ] || [ "$2" -eq 1 ] || [ "$3" -eq 1 ]; then echo 25; else echo 10; fi
+# Android severity, fast charge, game, recent protection, age of game exit
+# (-1 means no pending exit), consecutive seconds of lower demand.
+cooldown_remaining() {
+    if [ "$1" -gt 0 ] || [ "$2" -eq 1 ]; then
+        remaining=$((25-$6))
+    elif [ "$5" -ge 0 ]; then
+        remaining=$((5-$5))
+    elif [ "$4" -eq 1 ]; then
+        remaining=0
+    elif [ "$3" -eq 1 ]; then
+        remaining=$((25-$6))
+    else
+        remaining=$((10-$6))
+    fi
+    if [ "$remaining" -gt 0 ]; then echo "$remaining"; else echo 0; fi
+}
+
+# A downshift requires a fresh CPU reading. Thermal escalation never waits.
+level_after_hold() {
+    if [ "$2" -lt "$1" ] && [ "$3" -ne 1 ]; then
+        echo "$1"
+    else
+        next_level "$1" "$2" 0 "$4"
+    fi
 }

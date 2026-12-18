@@ -35,6 +35,37 @@ tempsys() {
       END {for(k in max) printf "%s=%.1f\n",k,max[k]}'
 }
 stat_cpu() { awk '/^cpu /{t=0; for(i=2;i<=9;i++)t+=$i; print t,$5+$6;exit}' /proc/stat; }
+
+charge_snapshot() {
+    # Battery-pack sensors are measured on the battery side, not the USB side.
+    v=$(cat /sys/class/power_supply/battery/voltage_now 2>/dev/null)
+    i=$(cat /sys/class/power_supply/battery/current_now 2>/dev/null)
+    printf '%s\n' "$battery_dump" | awk -v v="$v" -v i="$i" '
+      $1=="status:" && $2~/^[2-5]$/ {s=$2}
+      $1=="level:" && $2~/^[0-9]+$/ {level=$2; seen=1}
+      $1=="scale:" && $2~/^[0-9]+$/ {scale=$2}
+      $1=="AC" && $2=="powered:" && $3=="true" {ac=1}
+      $1=="USB" && $2=="powered:" && $3=="true" {usb=1}
+      $1=="Wireless" && $2=="powered:" && $3=="true" {wireless=1}
+      $1=="Dock" && $2=="powered:" && $3=="true" {dock=1}
+      $1=="Max" && $2=="charging" && $3=="current:" && $4~/^[0-9]+$/ {ma=$4}
+      $1=="Max" && $2=="charging" && $3=="voltage:" && $4~/^[0-9]+$/ {mv=$4}
+      END {
+        if (s) printf "charge_status=%s\n",s
+        if (seen && scale>0 && level<=scale) printf "charge_pct=%.0f\n",100*level/scale
+        plugged=(wireless||usb||ac||dock)
+        if (plugged) printf "charge_source=%s\n", (wireless?"wireless":usb||ac?"wired":"dock")
+        if (s!=2 && s!=3 && s!=4) exit
+        vok=(v~/^[0-9]+$/ && v>=2500000 && v<=20000000)
+        iok=(i~/^-?[0-9]+$/ && i>=-20000000 && i<=20000000 && ((s==2 && i>=0) || (s!=2 && i<=0))); amps=(i<0?-i:i)
+        if (vok) printf "battery_v=%.2f\n",v/1000000
+        if (iok) printf "battery_a=%.2f\n",amps/1000000
+        if (vok && iok) printf "battery_w=%.1f\n",v*amps/1000000000000
+        if (s==2 && plugged && mv>=3000000 && mv<=30000000 && ma>0 && ma<=20000000)
+          printf "limit_v=%.1f\nlimit_a=%.2f\nlimit_w=%.1f\n",mv/1000000,ma/1000000,mv*ma/1000000000000
+      }'
+}
+
 fan_snapshot() {
 kv level "$(fanfile /sys/kernel/fan/fan_speed_level)"
 kv rpm "$(fanfile /sys/kernel/fan/fan_speed_count /sys/kernel/fan/fan_speed_rpm /sys/kernel/fan/fan_rpm)"
@@ -49,8 +80,10 @@ done
 }
 [ "$(getprop ro.product.model)" = NX789J ] || exit 1
 if [ "${1:-}" = fan ]; then fan_snapshot; exit 0; fi
-battery=$(dumpsys -t 3 battery 2>/dev/null | awk 'tolower($1)=="temperature:" && $2~/^-?[0-9]+$/ {print $2;exit}')
+battery_dump=$(dumpsys -t 3 battery 2>/dev/null)
+battery=$(printf '%s\n' "$battery_dump" | awk 'tolower($1)=="temperature:" && $2~/^-?[0-9]+$/ {print $2;exit}')
 kv battery "$battery"
+charge_snapshot
 dump=$(dumpsys -t 3 thermalservice 2>/dev/null)
 thermal=$(printf '%s\n' "$dump" | awk 'tolower($0) ~ /^[[:space:]]*thermal[[:space:]]+status[[:space:]]*:/ {
  sub(/^.*:/,""); if($1~/^[0-6]$/){ print $1;exit }

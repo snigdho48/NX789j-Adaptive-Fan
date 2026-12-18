@@ -1,5 +1,5 @@
 # App matching shared by controller and WebUI commands.
-G="$D/.game-cooling"
+G="${PREFS_DIR:-$D}/.game-cooling"
 game_key() {
     case "$1" in *[!A-Za-z0-9_.]*) return 1;; esac
     [ "${#1}" -le 160 ] && printf '%s\n' "$1" | grep -Eq '^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$'

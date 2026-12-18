@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>REDMAGIC Control Deck</title>
 <link rel="stylesheet" href="panel.css"><script defer src="panel.js"></script>
 </head>
@@ -26,6 +26,8 @@
       <div><span>GPU</span><strong id="gpuTemp">—</strong></div>
       <div><span>Battery</span><strong id="battery">—</strong></div>
     </div>
+    <div class="charge card"><div class="row"><h2 id="chargeState">Battery</h2><strong id="chargePct">—</strong></div><p id="chargeInput"></p><p id="chargeBattery"></p></div>
+    <details class="card compact" id="drainDetails"><summary>Battery use by app</summary><div class="detail-body"><p>Android estimates in mAh, including system apps. Shared UIDs are grouped.</p><p id="drainMsg" role="status"></p><ul id="drainRows" class="game-list" aria-label="Battery use by app"></ul></div></details>
     <p id="status" class="note" role="status">Connecting to KernelSU.</p>
     <details class="card compact">
       <summary>More readings</summary>
@@ -40,10 +42,10 @@
   <section id="view-fan" class="view" hidden aria-labelledby="fan-title">
     <div class="heading"><h1 id="fan-title">Cooling</h1><span class="pill" id="fanBadge" data-mode="idle">Idle</span></div>
     <article class="card">
-      <h2 id="fanState">Waiting for status</h2><p id="fanMessage" role="status"></p>
+      <h2 id="fanState">Adaptive cooling</h2><p id="fanSummary"></p><p id="fanMessage" role="status"></p>
       <div class="actions"><button class="primary" id="fanStart" type="button" disabled>Start adaptive</button><button id="fanStop" type="button" disabled>Stop</button></div>
     </article>
-    <article class="card row"><div><h2>Auto-start</h2><p>Resume after reboot and unlock.</p></div><button id="fanAuto" type="button" aria-pressed="false" disabled>Off</button></article>
+    <article class="card row"><div><h2>Auto-start</h2><p>Resume after reboot and unlock.</p></div><button id="fanAuto" type="button" disabled>—</button></article>
     <details class="card compact" id="curveSettings">
       <summary>Temperature curve</summary>
       <div class="detail-body"><p>CPU °C. Set earlier thresholds, up to the defaults.</p>
@@ -55,14 +57,14 @@
       <summary>Fan ownership &amp; diagnostics</summary>
       <div class="detail-body"><p>The ROM has priority. If Control Deck can’t take over, use stock cooling. Turning Auto-start off doesn’t stop an active session.</p>
       <div class="actions"><button id="fanCheck" type="button" disabled>Run check</button><button id="fanReport" type="button" disabled>Full report</button></div>
-      <pre id="fanReportOutput" class="result" tabindex="0" hidden></pre></div>
+      <details class="session-details"><summary>Session details</summary><pre id="sessionData" tabindex="0">No session details yet.</pre></details><pre id="fanReportOutput" class="result" tabindex="0" hidden></pre></div>
     </details>
   </section>
   <section id="view-games" class="view" hidden aria-labelledby="games-title">
     <div class="heading"><h1 id="games-title">Games</h1><button id="gameRefresh" class="quiet" type="button" disabled>Rescan</button></div>
     <div class="card game-options">
-      <div class="row"><div><h2>Full-speed fan</h2><p>For selected games in play.</p></div><button id="gameMax" type="button" aria-pressed="false" disabled>Off</button></div>
-      <div class="row"><div><h2>Auto-add games</h2><p>Use Android and Game Space.</p></div><button id="gameAuto" type="button" aria-pressed="false" disabled>On</button></div>
+      <div class="row"><div><h2>Full-speed fan</h2><p>For selected games in play.</p></div><button id="gameMax" type="button" disabled>—</button></div>
+      <div class="row"><div><h2>Auto-add games</h2><p>Use Android and Game Space.</p></div><button id="gameAuto" type="button" disabled>—</button></div>
     </div>
     <p id="gamesMessage" class="note" role="status"></p>
     <label class="sr" for="gameSearch">Search installed apps</label>

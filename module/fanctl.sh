@@ -5,12 +5,14 @@ export PATH
 umask 077
 D=$(/system/bin/dirname "$0")
 . "$D/fan-policy.sh" || exit 1
+. "$D/prefs.sh" && prefs_open || { printf '%s\n' 'Could not open Control Deck preferences.'; exit 1; }
+AUTO="$PREFS_DIR/.fan-autostart"
 . "$D/game-policy.sh" || exit 1
 . "$D/loglib.sh" || exit 1
 R="$D/.fan-session"
 LOG="$D/.fan-status"
 STOP="$R/stop"
-AUTO="$D/.fan-autostart"
+
 PAUSE="$D/.fan-paused-boot"
 FAULT="$D/.fan-fault-boot"
 RUNLOCK="$D/.fan-run.lock"
@@ -188,7 +190,7 @@ charging_now() {
 }
 now_seconds() { awk '{print int($1)}' /proc/uptime; }
 session() {
-    mine=0; charge=0; owned=0; idle_samples=0; last_cpu_floor=0; last_high_sample=-1; last_high_level=0; long_hold=0
+    mine=0; charge=0; owned=0; idle_samples=0; last_cpu_floor=0; last_high_sample=-1; last_high_level=0; protected_recent=0; previous_game=0; game_exit_at=-1
     session_mode=$1
     cached_game_pkg=; cached_game_at=0; cached_game=0
     started=$(now_seconds)
@@ -201,7 +203,7 @@ session() {
         now=$(now_seconds)
         if session_expired "$session_mode" "$((now-started))"; then : > "$STOP"; fi
         if reason=$(native_owner); then
-            owned=0; idle_samples=0; lower_since=-1; last_cpu_floor=0; last_high_sample=-1; last_high_level=0; long_hold=0
+            owned=0; idle_samples=0; lower_since=-1; last_cpu_floor=0; last_high_sample=-1; last_high_level=0; protected_recent=0; previous_game=0; game_exit_at=-1
             if [ -f "$STOP" ]; then report 'Stopped. The ROM owns cooling; no fan writes were made.'; return; fi
             report "Standby: $reason"
             sleep 5; continue
@@ -211,7 +213,7 @@ session() {
             return
         fi
         if [ "$owned" = 1 ] && [ "$observed" != "$mine" ]; then
-            owned=0; idle_samples=0; lower_since=-1; last_cpu_floor=0; last_high_sample=-1; last_high_level=0; long_hold=0
+            owned=0; idle_samples=0; lower_since=-1; last_cpu_floor=0; last_high_sample=-1; last_high_level=0; protected_recent=0; previous_game=0; game_exit_at=-1
             report 'Standby: Another controller changed the fan. Waiting for it to release.'
         fi
         if [ "$owned" = 0 ]; then
@@ -237,11 +239,13 @@ session() {
         game_now
         active=0
         if [ "$game" = 1 ] || [ "$charge" = 1 ]; then active=1; fi
-        if [ "$active" = 1 ] || [ "$severity" -gt 0 ]; then long_hold=1; fi
+        if [ "$severity" -gt 0 ] || [ "$charge" -eq 1 ]; then protected_recent=1; fi
         delay=5
         now=$(now_seconds)
         cpu=$(printf '%s\n' "$thermal_dump" | live_cpu)
+        fresh_cpu=0
         if raw_floor=$(cpu_floor "$cpu"); then
+            fresh_cpu=1
             floor=$(confirm_cpu_floor "$raw_floor" "$severity" "$active" "$last_high_level" "$last_high_sample" "$now" "$cpu")
             if [ "$raw_floor" -ge 4 ] && [ "$severity" = 0 ] && [ "$active" = 0 ]; then
                 last_high_sample=$now; last_high_level=$raw_floor
@@ -285,24 +289,42 @@ session() {
           continue
         fi
         desired=$(requested_level "$severity" "$active" "$floor" "$charge" "$game_boost") || { report 'Stopped: invalid thermal reading.'; return; }
+        if [ "$game" = 1 ]; then
+            game_exit_at=-1
+        elif [ "$previous_game" = 1 ]; then
+            game_exit_at=$now
+        fi
+        previous_game=$game
+        game_age=-1
+        [ "$game_exit_at" -lt 0 ] || game_age=$((now-game_exit_at))
         if [ "$desired" -ge "$mine" ]; then lower_since=-1;
         elif [ "$lower_since" -lt 0 ]; then lower_since=$now; fi
         elapsed=0
         [ "$lower_since" -lt 0 ] || elapsed=$((now-lower_since))
-        hold=$(cooldown_seconds "$severity" "$active" "$long_hold")
-        level=$(next_level "$mine" "$desired" "$elapsed" "$hold")
-        [ "$level" = "$desired" ] || cpu_note="$cpu_note; cooldown to level $desired"
+        remaining=$(cooldown_remaining "$severity" "$charge" "$game" "$protected_recent" "$game_age" "$elapsed")
+        level=$(level_after_hold "$mine" "$desired" "$fresh_cpu" "$remaining")
+        if [ "$level" != "$desired" ]; then
+            if [ "$fresh_cpu" -eq 1 ]; then
+                cpu_note="$cpu_note; cooldown to level $desired (at least $remaining s left)"
+            else
+                cpu_note="$cpu_note; waiting for a fresh CPU reading before downshift"
+            fi
+        fi
         if [ "$level" != "$mine" ]; then
             if ! still_ours; then
-                owned=0; idle_samples=0; lower_since=-1; last_cpu_floor=0; last_high_sample=-1; last_high_level=0; long_hold=0
+                owned=0; idle_samples=0; lower_since=-1; last_cpu_floor=0; last_high_sample=-1; last_high_level=0; protected_recent=0; previous_game=0; game_exit_at=-1
                 report 'Standby: ownership changed before the fan write.'
                 sleep 5; continue
             fi
             write_fan "$level" && read_fan && [ "$observed" = "$level" ] ||
                { report 'Stopped: could not verify fan control. Restore built-in cooling.'; return; }
-            if [ "$level" -lt "$mine" ] && [ "$severity" = 0 ] && [ "$active" = 0 ]; then long_hold=0; fi
+
             mine=$level
             lower_since=-1
+        fi
+        if [ "$fresh_cpu" = 1 ] && [ "$level" = "$desired" ] && [ "$severity" = 0 ] && [ "$charge" = 0 ]; then
+            protected_recent=0
+            [ "$game_age" -lt 5 ] || game_exit_at=-1
         fi
         report "Active · fan level $mine · thermal status $severity · game $game · game boost $game_boost · fast charge $charge · $cpu_note"
         sleep "$delay"
@@ -346,8 +368,8 @@ case "$1" in
     curve_access || exit 1
     curve_valid "$@" ||
        { say 'Use five increasing whole temperatures: at least 35°C, up to 50/60/67/75/82°C.'; exit 2; }
-    temp=$(mktemp "$D/.fan-curve.XXXXXX") || exit 1
-    if ! printf '%s %s %s %s %s\n' "$@" > "$temp" || ! mv -f "$temp" "$D/.fan-curve"; then
+    temp=$(mktemp "$PREFS_DIR/.fan-curve.XXXXXX") || exit 1
+    if ! printf '%s %s %s %s %s\n' "$@" > "$temp" || ! mv -f "$temp" "$PREFS_DIR/.fan-curve"; then
         rm -f "$temp"
         say 'Could not save the fan curve.'
         exit 1
@@ -356,7 +378,7 @@ case "$1" in
     curve_get ;;
  curve_reset)
     curve_access || exit 1
-    rm -f "$D/.fan-curve" || exit 1
+    rm -f "$PREFS_DIR/.fan-curve" || exit 1
     log_event fan 'Default CPU thresholds restored.'
     curve_get ;;
  report) readiness_report ;;

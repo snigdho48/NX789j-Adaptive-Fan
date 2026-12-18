@@ -13,11 +13,11 @@ $zip = Join-Path (Get-Location) 'REDMAGIC-Control-Deck-local.zip'
 Get-FileHash -Algorithm SHA256 $zip
 ```
 
-The checked-in `module/game-catalog.jar` preserves the exact DEX included in v0.5.1. When packaging, do not add runtime files copied off a phone.
+The checked-in `module/game-catalog.jar` preserves the exact DEX included in v0.5.4. When packaging, do not add runtime files copied off a phone.
 
 ## Rebuild only the game helper
 
-The helper's Java in `source/GameCatalog.java` was reconstructed from the bundled DEX. The rebuild is not claimed to be byte-for-byte identical to it. It lists launcher app labels and Android's game flag for the owner profile; it does not launch apps, modify phone settings, or control the fan.
+The helper's Java in `source/GameCatalog.java` includes the catalog rebuilt from the earlier bundled DEX, plus local icon retrieval. The rebuild is not claimed to be byte-for-byte identical to it. It lists launcher app labels and Android's game flag for the owner profile; it does not launch apps, modify phone settings, or control the fan.
 
 Use a JDK 17+ and Android SDK Build Tools (tested with 37.0.0). In PowerShell, set `ANDROID_HOME` to your SDK directory, then:
 

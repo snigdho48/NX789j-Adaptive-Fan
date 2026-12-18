@@ -1,28 +1,19 @@
 #!/system/bin/sh
-# Preserve only user fan/game preferences; never migrate session locks.
+# Seed legacy settings into the staged build only. Existing persistent settings
+# stay untouched so later changes survive activation of a staged update.
+umask 077
 old=/data/adb/modules/nx789j_control_panel
-[ -d "$old" ] || return 0
-[ ! -d "$old/.fan-autostart" ] || mkdir -p "$MODPATH/.fan-autostart" || abort "Cannot preserve Auto-start."
-# Preserve a valid custom curve without executing saved preferences.
+store=/data/adb/nx789j-control-deck-prefs-v1
+BB=/data/adb/ksu/bin/busybox
 . "$MODPATH/fan-policy.sh" || abort "Cannot load fan policy."
-if [ -f "$old/.fan-curve" ] && [ ! -L "$old/.fan-curve" ] &&
-   IFS=' ' read -r c1 c2 c3 c4 c5 extra < "$old/.fan-curve" &&
-   [ -z "$extra" ] && curve_valid "$c1" "$c2" "$c3" "$c4" "$c5"; then
-    printf '%s %s %s %s %s\n' "$c1" "$c2" "$c3" "$c4" "$c5" > "$MODPATH/.fan-curve" ||
-        abort "Cannot preserve the CPU curve."
+. "$MODPATH/prefs.sh" || abort "Cannot load preferences."
+if [ -e "$store" ] || [ -L "$store" ]; then
+    prefs_ready "$store" || abort "Existing Control Deck preferences could not be verified; nothing was overwritten."
+    return 0
 fi
-g="$old/.game-cooling"
-[ -d "$g" ] || return 0
-mkdir -p "$MODPATH/.game-cooling" || abort "Cannot preserve game preferences."
-for flag in .max .manual-only; do
-  [ ! -d "$g/$flag" ] || mkdir -p "$MODPATH/.game-cooling/$flag" || abort "Cannot preserve game mode."
-done
-for f in "$g"/*; do
-  [ -f "$f" ] && [ ! -L "$f" ] || continue
-  key=${f##*/}
-  case "$key" in .*|*[!a-zA-Z0-9_.]*) continue;; *.*) ;; *) continue;; esac
-  choice=$(head -n 1 "$f")
-  case "$choice" in add|exclude) printf '%s\n' "$choice" > "$MODPATH/.game-cooling/$key" || abort "Cannot preserve game choice.";; esac
-done
+if [ -f "$old/fanctl.sh" ]; then
+    prefs_seed "$old" "$MODPATH" existing || abort "Cannot preserve Control Deck preferences."
+else
+    prefs_seed "$old" "$MODPATH" defaults || abort "Cannot set Control Deck defaults."
+fi
 return 0
-

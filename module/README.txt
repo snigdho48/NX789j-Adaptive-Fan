@@ -1,5 +1,5 @@
-REDMAGIC 10 Pro Control Deck 0.4.9-preview
-Community test build. Not affiliated with REDMAGIC, Nubia, Evolution X or KernelSU.
+REDMAGIC 10 Pro Control Deck 0.5.4
+Community module. Not affiliated with REDMAGIC, Nubia, Evolution X or KernelSU.
 Not an all-device release. This build requires a supervised on-device test.
 
 Compatibility
@@ -26,7 +26,7 @@ Install
 -------
 Stop any active fan session before updating in KernelSU Manager.
 Select this ZIP under Modules; do not use recovery. Open the WebUI in Manager.
-Auto-start is off by default. Enable it in Fan to request one session per boot.
+Fresh installs turn on Auto-start. Existing users keep their saved choices.
 It waits for the first owner unlock and requires a live CPU
 reading and the same readiness checks as manual Start. Disabling Auto-start
 does not end the current session. Inspect the Logs tab for a skipped start.
@@ -69,7 +69,7 @@ Normal gaming requests at least level 2; fast charging requests at least level 3
 These are preview fan triggers, not hardware safety thresholds. The higher
 of that minimum and the existing Android thermal/activity level wins.
 The controller ignores cached HAL data; if live CPU data disappears during
-a session it keeps the last known CPU minimum. CPU-only downshifts wait 10 seconds. Game, charging and Android thermal cooling keep the 25-second cooldown.
+a session it keeps the last known CPU minimum. CPU-only downshifts wait 10 seconds. Leaving a game keeps a five-second hold. After fast charging or Android thermal stress ends, the next fresh CPU reading sets the cooling demand without an extra hold. Active charging, thermal protections, and any remaining game hold take priority. Stale CPU readings cannot cause a downshift.
 With Auto-start on, new sessions have no fixed time limit. With Auto-start
 off, new manual sessions last up to 45 minutes plus cooldown. Stop still
 ends the current session, and the ROM can take priority at any time. The
@@ -84,7 +84,7 @@ identified by Android or listed in Game Space; search by app name or package
 to add an unrecognized game. Remove excludes the app from full-speed cooling
 until added again. Turning off Auto-add restricts full-speed cooling to explicit
 selections. The existing Game Space minimum remains independent of boost.
-Full speed defaults off. Once enabled, a selected game must be the unlocked
+Full-speed game cooling and Auto-add are on for fresh installs. Existing choices are preserved. Once enabled, a selected game must be the unlocked
 foreground app on the main display and adaptive cooling must own the fan.
 It requests level 5 immediately on detection; after leaving the game, the
 normal downshift delay applies. No overclocking or thermal policy changes.
@@ -97,3 +97,6 @@ Validation
 WebUI browser mock, fan handoff with a simulated driver, shell and ZIP checks.
 Real-device enable/stop, gaming, charging, and alternate ROMs
 still need user-supervised verification before broad distribution.
+
+
+Charging values distinguish measured battery-pack power from the reported Android charger limit. Missing values are not estimated.

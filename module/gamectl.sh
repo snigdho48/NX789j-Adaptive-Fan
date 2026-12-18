@@ -5,6 +5,7 @@ umask 077
 D=$(/system/bin/dirname "$0")
 . "$D/fan-policy.sh" || exit 1
 BB=/data/adb/ksu/bin/busybox
+. "$D/prefs.sh" && prefs_open || { printf '%s\n' 'Could not open Control Deck preferences.'; exit 1; }
 . "$D/game-policy.sh" || exit 1
 state() {
   [ ! -d "$G/.max" ] && printf 'adaptive\n' || printf 'max\n'
@@ -25,6 +26,14 @@ case "$1" in
       auto_on) [ ! -d "$G/.manual-only" ] || rmdir "$G/.manual-only" || exit 1 ;;
    esac
    state ;;
+ assets)
+   shift
+   [ "$#" -ge 1 ] && [ "$#" -le 12 ] || exit 2
+   for key in "$@"; do
+      [ "$key" = android ] || game_key "$key" || exit 2
+   done
+   CLASSPATH="$D/game-catalog.jar" "$BB" timeout 7 /system/bin/app_process /system/bin GameCatalog assets "$@" 2>/dev/null
+   ;;
  catalog)
    tab=$(printf '\t')
    list=$(game_space)

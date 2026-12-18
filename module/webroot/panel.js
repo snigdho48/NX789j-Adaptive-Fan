@@ -11,6 +11,9 @@ const el = id => document.getElementById(id);
 const show = (id,value) => { const node=el(id); if(node.textContent!==value) node.textContent=value; };
 const pill = (id,text,mode) => {show(id,text);if(el(id).dataset.mode!==mode)el(id).dataset.mode=mode;};
 const logBadge = (text,mode='standby') => {pill('logState',text,mode);};
+const assetCache=new Map(), assetQueue=new Set(), assetNodes=new Map();
+let assetBusy=false, drainLoaded=false, drainBusy=false;
+const assetPackage=p=>p==='android'||(pkgRE.test(p)&&p.length<=160);
 let gamePrefs=null, gameRows=[], gameLoaded=false, gamesPending=false;
 let serial=0, model='', fanReady=false, busy=false, polling=false, liveLogs=true, page='overview', lastLogs='', fanRunning=false, autoEnabled=false, autoKnown=false, nextPoll=0, nextFan=0, nextAuto=0, generation=0;
 function bridge(command) {
@@ -49,10 +52,23 @@ function number(v) {
 function parseSample(raw) {
   const data=Object.create(null);
   for (const line of raw.split(/\r?\n/)) {
-    const m=/^(battery|thermal|level|rpm|enabled|level_access|rpm_access|triggers|min|peak|cpu|gpu|skin|ram_used|ram_total|cpu_load)=(.*)$/.exec(line.trim());
+    const m=/^(battery|thermal|level|rpm|enabled|level_access|rpm_access|triggers|min|peak|cpu|gpu|skin|ram_used|ram_total|cpu_load|charge_status|charge_pct|charge_source|battery_v|battery_a|battery_w|limit_v|limit_a|limit_w)=(.*)$/.exec(line.trim());
     if(m) data[m[1]]=m[2];
   }
   return data;
+}
+function chargingMetrics(data) {
+  const status={2:'Charging',3:'On battery',4:'Not charging',5:'Fully charged'}[data.charge_status]||'Battery status unavailable';
+  const source={wired:'Wired',wireless:'Wireless',dock:'Dock'}[data.charge_source];
+  show('chargeState',source?status+' · '+source:status);
+  const percent=number(data.charge_pct);
+  show('chargePct',percent>=0&&percent<=100?percent+'%':'—');
+  const specs=(v,a,w)=>[[v,'V'],[a,'A'],[w,'W']].filter(([x])=>Number.isFinite(number(x))).map(([x,u])=>x+' '+u).join(' · ');
+  const pack=specs(data.battery_v,data.battery_a,data.battery_w);
+  const limit=specs(data.limit_v,data.limit_a,data.limit_w);
+  const discharging=data.charge_status==='3'||data.charge_status==='4';
+  show('chargeBattery',data.charge_status==='2'||discharging?(pack?(discharging?'Battery output: ':'Battery input: ')+pack:'Battery measurements unavailable'):'');
+  show('chargeInput',data.charge_status==='2'&&limit?'Charger limit: '+limit:'');
 }
 function fanMetrics(data) {
   const lab = v => v==='blocked'?'Access denied':v==='missing'?'Sensor not found':'Unavailable';
@@ -64,6 +80,7 @@ function fanMetrics(data) {
 function telemetry(raw) {
   const data=parseSample(raw);
   fanMetrics(data);
+  chargingMetrics(data);
   const t=['Normal','Light','Moderate','Severe','Critical','Emergency','Shutdown'][number(data.thermal)];
   show('thermal',t||'Thermal unavailable');
   el('thermal').dataset.warm=String(number(data.thermal)>=2);
@@ -90,8 +107,12 @@ function renderAuto(value) {
   buttons();
 }
 function fanState(message) {
-  show('fanState',message||'Not started');
-  const mode=/^active/i.test(message)?'active':/^standby|starting|taken over/i.test(message)?'standby':/^stop pending/i.test(message)?'standby':'idle';
+  show('sessionData',message||'No session details yet.');
+  const mode=/^active/i.test(message)?'active':/^(standby|starting|waiting|session starting|adaptive fan has taken over)/i.test(message)?'standby':/^stop pending/i.test(message)?'standby':'idle';
+  show('fanState',mode==='active'?'Adaptive cooling':mode==='standby'?'Waiting for cooling':'Adaptive cooling stopped');
+  const live=/fan level (\d+)/i.exec(message||'');
+  const reason=String(message||'').replace(/^(Standby:|Waiting for Auto-start:|Stopped[.:]?|Stop pending:)\s*/i,'');
+  show('fanSummary',mode==='active'?(live?(live[1]==='0'?'Idle temperature · fan off':'Fan level '+live[1]):'Adjusting fan by temperature'):(reason||''));
   fanRunning=mode!=='idle'; if(mode==='active')fanReady=true; buttons();
   const badge=el('fanBadge');
   badge.dataset.mode=mode; badge.textContent={active:'Active',standby:'Waiting',idle:'Idle'}[mode];
@@ -167,7 +188,7 @@ function go(next) {
     if(b.dataset.view===page)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
   }
   window.scrollTo(0,0);
-  if(page==='games'&&model==='NX789J'&&!gameLoaded) loadGames();
+  if(page==='games'&&model==='NX789J') loadGames(!gameLoaded);
   if(page==='fan'&&model==='NX789J'&&!curveLoaded&&el('curveSettings').open) loadCurve();
   refreshView();
 }
@@ -177,7 +198,7 @@ function act(id,work,errorId) {
     if(busy||el(id).disabled)return;
     busy=true;buttons();
     try {await work();}catch(e){show(errorId,e.message);}
-    finally {busy=false;buttons();refreshView();}
+    finally {busy=false;buttons();refreshView();flushAssets();}
   });
 }
 for(const [id,action] of Object.entries(fanActions))
@@ -230,12 +251,97 @@ function gameState(out) {
   }
   renderGames();
 }
+function renderAsset(entry,asset) {
+  if(asset?.image){
+    const img=entry.node.querySelector('img');
+    img.src='data:image/png;base64,'+asset.image;
+    img.hidden=false;
+  }
+  if(entry.label&&asset?.label)entry.label.textContent=asset.label+entry.suffix;
+}
+function flushAssets() {
+  if(assetBusy||busy||!assetQueue.size||document.hidden)return;
+  assetBusy=true;
+  const packages=[...assetQueue].slice(0,12);
+  for(const p of packages)assetQueue.delete(p);
+  script('gamectl','assets '+packages.join(' ')).then(raw=>{
+    for(const row of raw.split(/\r?\n/)){
+      const [pkg,label,value]=row.split('\t');
+      if(!packages.includes(pkg))continue;
+      const image=value?.length<=10924&&/^iVBORw0KGgo[A-Za-z0-9+/=]+$/.test(value)?value:null;
+      if(label&&label.length<=120)assetCache.set(pkg,{label,image});
+    }
+    for(const p of packages) {
+      const asset=assetCache.get(p)||null;
+      if(!assetCache.has(p))assetCache.set(p,null);
+      for(const entry of assetNodes.get(p)||[])if(entry.node.isConnected)renderAsset(entry,asset);
+      assetNodes.delete(p);
+    }
+  }).catch(()=>{for(const p of packages){assetCache.set(p,null);assetNodes.delete(p);}})
+    .finally(()=>{assetBusy=false;flushAssets();});
+}
+const iconObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(items=>{
+  for(const i of items)if(i.isIntersecting){
+    iconObserver.unobserve(i.target);
+    const entry=i.target.deckAsset;
+    const p=entry.pkg;
+    if(assetCache.has(p))renderAsset(entry,assetCache.get(p));
+    else{
+      const list=assetNodes.get(p)||[];
+      list.push(entry);assetNodes.set(p,list);assetQueue.add(p);
+    }
+  }
+  if(assetQueue.size)setTimeout(flushAssets,60);
+},{rootMargin:'100px'}):null;
+function appIcon(pkg,name,label=null,suffix='',eager=false) {
+  const node=document.createElement('span'), letter=document.createElement('span'), img=document.createElement('img');
+  node.className='app-icon';node.setAttribute('aria-hidden','true');
+  letter.textContent=name.slice(0,1).toUpperCase()||'•';img.alt='';img.hidden=true;
+  node.append(letter,img);
+  if(assetPackage(pkg)){
+    const entry={pkg,node,label,suffix};node.deckAsset=entry;
+    if(assetCache.has(pkg))renderAsset(entry,assetCache.get(pkg));
+    else if(eager){
+      const list=assetNodes.get(pkg)||[];
+      list.push(entry);assetNodes.set(pkg,list);assetQueue.add(pkg);setTimeout(flushAssets,60);
+    }else if(iconObserver)iconObserver.observe(node);
+  }
+  return node;
+}
+function clearAssetList(list){
+  for(const n of list.querySelectorAll('.app-icon'))iconObserver?.unobserve(n);
+  list.replaceChildren();
+}
+async function loadDrain() {
+  if(drainBusy||drainLoaded||model!=='NX789J'||!el('drainDetails').open)return;
+  drainBusy=true;show('drainMsg','Reading battery history…');
+  try {
+    const raw=await script('battery-usage'), list=el('drainRows');
+    clearAssetList(list);
+    for(const line of raw.split(/\r?\n/)){
+      const [uid,pkg,mah,count]=line.split('\t');
+      if(!/^\d{1,6}$/.test(uid)||!(number(mah)>0))continue;
+      const row=document.createElement('li'), group=document.createElement('div'), label=document.createElement('strong');
+      const value=document.createElement('span');group.className='app-id';value.className='drain-mAh';
+      const suffix=number(count)>1?' · shared ('+count+')':'';
+      const name=uid==='1000'?'Android system':assetPackage(pkg)?pkg:(Number(uid)<10000?'System UID ':'App UID ')+uid;
+      label.textContent=name+suffix;
+      group.append(appIcon(pkg,name,uid==='1000'?null:label,suffix,true),label);
+      value.textContent=mah+' mAh';row.append(group,value);list.append(row);
+    }
+    drainLoaded=true;show('drainMsg',list.children.length?'':'No battery history reported yet.');
+  }catch(e){show('drainMsg',e.message);}
+  finally{drainBusy=false;}
+}
+el('drainDetails').addEventListener('toggle',()=>{
+  if(el('drainDetails').open){drainLoaded=false;loadDrain();}
+});
 function renderGames() {
   const list=el('gameRows'), search=el('gameSearch').value.trim().toLocaleLowerCase();
   const selected=g=>g.choice==='add'||(g.choice==='auto'&&gamePrefs?.auto&&g.detected==='1');
   const rows=gameRows.filter(g=>search?g.name.toLocaleLowerCase().includes(search)||g.pkg.toLowerCase().includes(search):selected(g)||g.detected==='1'||g.choice==='exclude');
   rows.sort((a,b)=>Number(selected(b))-Number(selected(a))||a.name.localeCompare(b.name));
-  list.replaceChildren();
+  clearAssetList(list);
   const visible=rows.slice(0,80);
   show('gameCount',!gameLoaded?'Loading installed apps…':rows.length ? rows.length+' '+(search?'matches':'games')+(rows.length>80?' · narrow your search to see more':'') :
       search?'No matching apps.':'No games found yet. Search installed apps to add one.');
@@ -257,15 +363,17 @@ function renderGames() {
       }catch(e){show('gamesMessage',e.message);}
       finally{busy=false;buttons();}
     });
-    row.append(text,b);list.append(row);
+    const group=document.createElement('div');group.className='app-id';group.append(appIcon(g.pkg,g.name,null,'',list.children.length<8),text);
+    row.append(group,b);list.append(row);
   }
   buttons();
 }
-async function loadGames() {
+async function loadGames(scan=true) {
   if(gamesPending)return;
   gamesPending=true;buttons();
   try {
     gameState(await script('gamectl','state'));
+    if(!scan)return;
     if(!gameLoaded) show('gamesMessage','Scanning installed apps…');
     const out=await script('gamectl','catalog'), seen=new Set();
     gameRows=out.split(/\r?\n/).flatMap(line=>{
@@ -276,15 +384,35 @@ async function loadGames() {
     gameLoaded=true;
     show('gamesMessage',out.startsWith('@package-fallback')?'App labels are unavailable. Search by package ID. Android-tagged games can still be recognized when opened.':'');
     renderGames();
-  }catch(e){show('gamesMessage',e.message);}
+  }catch(e){
+    show('gamesMessage',e.message);
+    if(!scan||!gamePrefs){
+      gamePrefs=null;
+      for(const id of ['gameMax','gameAuto']){el(id).removeAttribute('aria-pressed');show(id,'—');}
+    }
+  }
   finally{gamesPending=false;buttons();}
 }
 el('gameSearch').addEventListener('input',renderGames);
 act('gameRefresh',loadGames,'gamesMessage');
 for(const [id,key] of [['gameMax','max'],['gameAuto','auto']])
-  act(id,async()=>gameState(await script('gamectl',key+(gamePrefs[key]?'_off':'_on'))),'gamesMessage');
+  act(id,async()=>{
+    const want=!gamePrefs[key];
+    try {
+      await script('gamectl',key+(want?'_on':'_off'));
+      gameState(await script('gamectl','state'));
+      if(gamePrefs[key]!==want)throw Error('The phone did not confirm that change.');
+      show('gamesMessage','Saved');
+    }catch(e){
+      try{gameState(await script('gamectl','state'));}catch {
+        gamePrefs=null;
+        for(const key of ['gameMax','gameAuto']){el(key).removeAttribute('aria-pressed');show(key,'—');}
+      }
+      throw e;
+    }
+  },'gamesMessage');
 el('refresh').addEventListener('click',()=>{nextPoll=0;refreshView();});
-document.addEventListener('visibilitychange',()=>{generation++;nextPoll=0;nextFan=0;if(!document.hidden){nextAuto=0;refreshView();}});
+document.addEventListener('visibilitychange',()=>{generation++;nextPoll=0;nextFan=0;if(!document.hidden){nextAuto=0;flushAssets();if(page==='games'&&!busy&&model==='NX789J')loadGames(!gameLoaded);refreshView();}});
 el('logsToggle').addEventListener('click',()=>{
  liveLogs=!liveLogs;show('logsToggle',liveLogs?'Pause':'Resume');
  generation++;nextPoll=0;logBadge(liveLogs?'Waiting':'Paused');refreshView();
@@ -312,4 +440,3 @@ el('logsCopy').addEventListener('click',async()=>{
   }catch(e){pill('monitorLive','Offline','standby');show('status',e.message);}
   setInterval(refreshView,250);
 })();
-

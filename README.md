@@ -2,19 +2,19 @@
 
 **Control Deck** is a KernelSU module for the REDMAGIC 10 Pro series (NX789J). It adds temperature-based cooling, live fan readings, and per-game cooling controls. It uses stock fan levels 0–5 and does not change Android's thermal protections, CPU/GPU clocks, or display refresh rate.
 
-[**Download v0.5.1 Release**](https://github.com/snigdho48/NX789j-Adaptive-Fan/releases/tag/v0.5.1) · Install the named **Release.zip**, not GitHub's auto-generated source archive.
+[**Download v0.5.4 Release**](https://github.com/snigdho48/NX789j-Adaptive-Fan/releases/tag/v0.5.4) · Install the named **Release.zip**, not GitHub's auto-generated source archive.
 
 ## Which phones, ROMs, and Android versions work?
 
-| Setup | Status for v0.5.1 |
+| Setup | Status for v0.5.4 |
 | --- | --- |
-| **NX789J · Evolution X 17 · Android 17 (SDK 37)** | Tested development setup, build `EvolutionX-17.0-20261215-nx789j-12.5-Unofficial`. The existing controller and new fan-only telemetry were checked on this setup. |
-| **NX789J · Android 16 / Evolution X 16** | Earlier Control Deck builds were used on this setup. v0.5.1 itself is not validated here. |
+| **NX789J · Evolution X 17 · Android 17 (SDK 37)** | Tested development setup, build `EvolutionX-17.0-20261215-nx789j-12.5-Unofficial`. The cooling controller, battery readings, Android battery history, and installed app icons were checked on this setup. |
+| **NX789J · Android 16 / Evolution X 16** | Earlier Control Deck builds were used on this setup. v0.5.4 itself is not validated here. |
 | **NX789J · Android 15, other Android builds, or other custom ROMs** | Unverified. Matching the Android version alone does not establish compatibility. |
 | **NX789J · stock REDMAGIC OS** | Not supported by this release unless it exposes the specific system NubiaParts interface listed below. Use the stock fan controls. |
 | **Any other device ID** | Unsupported. Do not flash on the basis of a similar retail name. |
 
-v0.5.1 does not whitelist Android SDK versions or ROM fingerprints. It checks hardware identity and the cooling interfaces on the running ROM. The Release label is not a claim of compatibility with all NX789J variants or ROMs.
+v0.5.4 does not whitelist Android SDK versions or ROM fingerprints. It checks hardware identity and the cooling interfaces on the running ROM. The Release label is not a claim of compatibility with all NX789J variants or ROMs.
 
 ## Requirements
 
@@ -41,15 +41,15 @@ Physical slider assignments can stay as they are. A slider assigned to **Fan** o
 1. On a cool phone, stop any running Control Deck session before updating.
 2. In **KernelSU Manager → Modules**, select the Release ZIP. Reboot and unlock the phone.
 3. Open the module's WebUI. Check readings in **Overview**, then run the ownership check in **Cooling**.
-4. Try a supervised session before turning on **Auto-start**. Auto-start is off on fresh installs and retries after owner unlock when takeover is possible. Turning it **off** doesn't end a running session. **Stop** ends the session when safe and pauses automatic restarts for that boot.
-5. In **Games**, choose which foreground games may request full stock fan speed. Game boost is off by default. When Control Deck owns cooling, detected gaming requests at least level 2 and detected fast charging at least level 3. **Cooling → Temperature curve** shows the editable CPU thresholds; custom settings can start cooling earlier than the defaults, not later.
+4. **Auto-start** is on for fresh installs and retries after owner unlock when takeover is possible. Check readiness after installing. Upgrades keep previously saved choices. Turning it **off** doesn't end a running session. **Stop** ends the session when safe and pauses automatic restarts for that boot.
+5. In **Games**, choose which foreground games may request full stock fan speed. Full-speed game cooling and Auto-add are on for fresh installs. Changes in the WebUI are saved across reloads and supported updates. When Control Deck owns cooling, detected gaming requests at least level 2 and detected fast charging at least level 3. **Cooling → Temperature curve** shows the editable CPU thresholds; custom settings can start cooling earlier than the defaults, not later.
 
-RPM and fan level update about once a second and temperatures about every three seconds while Overview is visible. **Logs** has local diagnostics; the Manager **Action** button prints status and recent module logs without starting the fan. When reporting an issue, share the ROM build, Android version, module version, and relevant module log lines only. Review logs for personal data before posting.
+RPM and fan level update about once a second and temperatures about every three seconds while Overview is visible. Overview also shows charging and discharge measurements plus Android battery-use estimates by app, including system/shared UIDs. Measured battery-pack power is not USB input; any charger limit is labeled separately. Games and battery history show installed icons where available. **Logs** has local diagnostics; the Manager **Action** button prints status and recent module logs without starting the fan. When reporting an issue, share the ROM build, Android version, module version, and relevant module log lines only. Review logs for personal data before posting.
 
 ## Source and build
 
-- `module/`: files packaged into the v0.5.1 release.
+- `module/`: files packaged into the v0.5.4 release.
 - `module/webroot/`: offline WebUI.
-- `source/GameCatalog.java`: readable reconstruction of the bundled game catalog DEX. See [BUILD.md](BUILD.md) for packaging and helper build steps.
+- `source/GameCatalog.java`: source for the game catalog and installed-app icon helper. See [BUILD.md](BUILD.md) for packaging and helper build steps.
 
 This community project is not affiliated with REDMAGIC, Nubia, Evolution X, or KernelSU.
